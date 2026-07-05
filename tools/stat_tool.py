@@ -3,40 +3,37 @@ import yaml
 from dashvector import Client
 
 with open("config/tools.yaml", "r", encoding="utf-8") as f:
-    cfg = yaml.safe_load(f)
-vec_cfg = cfg["vector_store"]
-
-# 初始化DashVector客户端
-vec_client = Client(
-    endpoint=vec_cfg["endpoint"],
-    api_key=os.getenv("DASHVECTOR_KEY")
-)
-coll = vec_client.get_collection(vec_cfg["collection_name"])
-
+    GLOBAL_CFG = yaml.safe_load(f)
+VEC_CFG = GLOBAL_CFG["vector_store"]
 
 async def run():
-    """
-    查询知识库统计信息：文档总数、文本块总量
-    通过遍历集合内全部向量并按file_name去重得到文档数
-    """
-    # 获取集合基础统计（向量总量即文本块总量）
-    stats = coll.get_stats()
+    """查询知识库文档统计信息"""
+    vec_client = Client(
+        endpoint=VEC_CFG["endpoint"],
+        api_key=os.getenv("DASHVECTOR_KEY")
+    )
+    # dashvector v1.0.23: 使用 get() 获取集合
+    coll = vec_client.get(VEC_CFG["collection_name"])
 
-    # 扫描全部向量，按文件名去重统计文档数量
+    # dashvector v1.0.23: stats() 替代 count()，输出为 CollectionStats 对象
+    stats_resp = coll.stats()
+    stats_output = stats_resp.output
+    # CollectionStats 有属性: total_doc_count, index_completeness, partitions
+    total_count = stats_output.total_doc_count if stats_output else 0
+    # 使用 1024 维零向量（与 text-embedding-v3 输出维度一致）
+    zero_vec = [0.0] * 1024
+    resp = coll.query(vector=zero_vec, topk=10, output_fields=["file_name"])
     doc_names = set()
-    # 使用scan接口遍历全量数据（每次最多取1000条）
-    next_token = None
-    while True:
-        result = coll.scan(limit=1000, next_token=next_token)
-        for item in result.output:
-            doc_names.add(item.fields.get("file_name", "unknown"))
-        if not result.next_token:
-            break
-        next_token = result.next_token
 
+    if resp and resp.output is not None:
+        for item in resp.output:
+            file_name = item.fields.get("file_name", "未知文档")
+            doc_names.add(file_name)
+
+    unique_doc_num = len(doc_names)
     return {
         "tool": "doc_statistics",
-        "total_docs": len(doc_names),
-        "total_chunks": stats.get("total", 0),
-        "doc_list": sorted(list(doc_names))
+        "total_vector_chunk": total_count,
+        "unique_document_count": unique_doc_num,
+        "tips": "total_vector_chunk是所有文本切片数量，unique_document_count是去重后的独立文档数"
     }

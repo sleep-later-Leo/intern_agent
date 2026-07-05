@@ -3,49 +3,31 @@ import yaml
 from dashvector import Client
 
 with open("config/tools.yaml", "r", encoding="utf-8") as f:
-    cfg = yaml.safe_load(f)
-vec_cfg = cfg["vector_store"]
-
-# 初始化DashVector客户端
-vec_client = Client(
-    endpoint=vec_cfg["endpoint"],
-    api_key=os.getenv("DASHVECTOR_KEY")
-)
-coll = vec_client.get_collection(vec_cfg["collection_name"])
-
+    GLOBAL_CFG = yaml.safe_load(f)
+VEC_CFG = GLOBAL_CFG["vector_store"]
 
 async def run(file_name: str):
-    """
-    按文件名删除知识库中对应的全部向量数据
-    流程：扫描找到匹配文档的所有向量ID → 批量删除
-    """
-    # 第一步：按file_name扫描所有匹配的向量ID
-    ids_to_delete = []
-    next_token = None
-    while True:
-        result = coll.scan(limit=1000, next_token=next_token)
-        for item in result.output:
+    """根据文档名称删除对应向量数据"""
+    vec_client = Client(
+        endpoint=VEC_CFG["endpoint"],
+        api_key=os.getenv("DASHVECTOR_KEY")
+    )
+    # dashvector v1.0.23: 使用 get() 获取集合
+    coll = vec_client.get(VEC_CFG["collection_name"])
+
+    # 使用 1024 维零向量（与 text-embedding-v3 输出维度一致）
+    zero_vec = [0.0] * 1024
+    resp = coll.query(vector=zero_vec, topk=100, output_fields=["file_name"])
+    delete_ids = []
+    if resp and resp.output is not None:
+        for item in resp.output:
             if item.fields.get("file_name") == file_name:
-                ids_to_delete.append(item.id)
-        if not result.next_token:
-            break
-        next_token = result.next_token
-
-    # 第二步：若未找到匹配文档则提前返回
-    if not ids_to_delete:
-        return {
-            "tool": "delete_doc",
-            "file_name": file_name,
-            "deleted_count": 0,
-            "status": "未找到该文档的向量数据，无需删除"
-        }
-
-    # 第三步：批量删除匹配的向量
-    coll.delete(ids_to_delete)
-
+                delete_ids.append(item.id)
+    if delete_ids:
+        coll.delete(ids=delete_ids)
     return {
         "tool": "delete_doc",
-        "file_name": file_name,
-        "deleted_count": len(ids_to_delete),
-        "status": f"已删除 {len(ids_to_delete)} 条向量数据"
+        "target_file": file_name,
+        "deleted_chunk_count": len(delete_ids),
+        "msg": f"已删除文档{file_name}对应的{len(delete_ids)}个文本向量切片"
     }

@@ -18,3 +18,4 @@ build/
 # VSCode配置
 .vscode/
 *.log
+node_modules

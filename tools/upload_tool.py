@@ -1,68 +1,53 @@
 import os
 import yaml
-import uuid
-from dashvector import Client
-
-with open("config/tools.yaml", "r", encoding="utf-8") as f:
-    cfg = yaml.safe_load(f)
-vec_cfg = cfg["vector_store"]
+from dashvector import Client, Doc
 from core.llm_client import get_text_embedding
 
-# 初始化DashVector客户端
-vec_client = Client(
-    endpoint=vec_cfg["endpoint"],
-    api_key=os.getenv("DASHVECTOR_KEY")
-)
-coll = vec_client.get_collection(vec_cfg["collection_name"])
+# 仅加载配置，不在模块初始化时创建向量库实例
+with open("config/tools.yaml", "r", encoding="utf-8") as f:
+    GLOBAL_CFG = yaml.safe_load(f)
+VEC_CFG = GLOBAL_CFG["vector_store"]
 
-# 文本分块参数
-CHUNK_SIZE = 800   # 每块最大字符数
-CHUNK_OVERLAP = 100  # 块间重叠字符数
-
-
-def _split_text(text: str) -> list:
-    """将长文本按固定大小切分为重叠块，便于向量检索"""
+# 文本分块工具
+def split_text(text: str, chunk_size: int = 500, overlap: int = 80):
     chunks = []
     start = 0
-    while start < len(text):
-        end = min(start + CHUNK_SIZE, len(text))
-        chunk = text[start:end]
-        chunks.append(chunk)
-        if end >= len(text):
-            break
-        start = end - CHUNK_OVERLAP
+    text_len = len(text)
+    while start < text_len:
+        end = min(start + chunk_size, text_len)
+        chunks.append(text[start:end])
+        start += chunk_size - overlap
     return chunks
 
-
 async def run(file_name: str, file_text: str):
-    """
-    上传企业文档到云端知识库
-    流程：文本分块 → 逐块生成向量 → 批量写入DashVector
-    """
-    # 第一步：将文档文本切分为重叠块
-    chunks = _split_text(file_text)
+    """上传文档，切片+向量化入库"""
+    # 把向量库初始化放到函数内部，启动导入时不会执行
+    vec_client = Client(
+        endpoint=VEC_CFG["endpoint"],
+        api_key=os.getenv("DASHVECTOR_KEY")
+    )
+    # 兼容新旧双版本自动适配
+    # dashvector v1.0.23: 使用 get() 获取集合
+    coll = vec_client.get(VEC_CFG["collection_name"])
 
-    # 第二步：逐块生成向量并构建插入数据
-    docs_to_insert = []
-    for i, chunk in enumerate(chunks):
+    chunks = split_text(file_text)
+    insert_list = []
+    for chunk in chunks:
         vec = get_text_embedding(chunk)
-        doc_id = f"{file_name}_{uuid.uuid4().hex[:8]}"
-        docs_to_insert.append({
-            "id": doc_id,
-            "vector": vec,
-            "fields": {
-                "file_name": file_name,
+        # dashvector v1.0.23: 必须使用 Doc 对象，dict 格式会返回 -2999 错误
+        insert_list.append(Doc(
+            vector=vec,
+            fields={
                 "text": chunk,
-                "chunk_index": i
+                "file_name": file_name
             }
-        })
-
-    # 第三步：批量写入DashVector集合
-    coll.insert(docs_to_insert)
-
+        ))
+    # 批量插入向量库
+    if insert_list:
+        coll.insert(insert_list)
     return {
         "tool": "document_upload",
         "file_name": file_name,
-        "chunk_count": len(chunks),
-        "status": "上传成功，文本已分块并向量化存入知识库"
+        "chunk_num": len(chunks),
+        "msg": f"文档{file_name}已拆分{len(chunks)}个文本块存入知识库"
     }

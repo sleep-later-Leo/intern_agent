@@ -11,7 +11,7 @@ embedding:
 
 # DashVector云端向量库
 vector_store:
-  endpoint: "你的dashvector实例endpoint"
+  endpoint: "vrs-cn-7mx4uu3qx0002i.dashvector.cn-hangzhou.aliyuncs.com"
   api_key: "${DASHVECTOR_KEY}"
   collection_name: "enterprise_kb"
 
