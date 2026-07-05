@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+pyyaml
+openai
+python-multipart
+PyPDF2
+python-docx
+pydantic>=2.0
+dashvector
+python-dotenv
