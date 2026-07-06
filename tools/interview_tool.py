@@ -14,24 +14,21 @@ INTERVIEW_PROMPT = """你是一位资深技术面试官，请根据岗位JD和�
 4. **行为面试**：团队协作、冲突处理、项目推进相关问题
 5. **短板验证**：针对匹配诊断中发现的技能短板，设计验证性问题
 
-请以JSON格式返回：
+请以JSON格式返回（5道题，每个维度1道）：
 ```json
 {
     "interview_title": "XXX岗位面试题",
-    "total_questions": 10,
-    "estimated_duration": "45分钟",
+    "total_questions": 5,
+    "estimated_duration": "25分钟",
     "questions": [
         {
             "id": 1,
-            "category": "技术基础 | 项目深挖 | 系统设计 | 行为面试 | 短板验证",
-            "difficulty": "简单 | 中等 | 困难",
+            "category": "技术基础",
             "question": "面试题目",
-            "reference_answer": "参考答案要点",
-            "evaluation_criteria": ["评分维度1", "评分维度2"],
-            "related_jd_skill": "关联的JD技能点"
+            "reference_answer": "参考答案要点"
         }
     ],
-    "interview_tips": ["面试官注意事项1", "注意事项2"]
+    "interview_tips": ["面试官注意事项"]
 }
 ```
 
@@ -64,12 +61,18 @@ async def run(jd_info: dict, resume_info: dict):
     # 解析大模型返回的JSON
     try:
         raw_content = resp.content.strip()
+        # 安全移除 markdown code fence
         if raw_content.startswith("```"):
-            raw_content = raw_content.split("\n", 1)[1]
+            # 去掉首行 ``` 或 ```json
+            lines = raw_content.split("\n")
+            if len(lines) > 1:
+                raw_content = "\n".join(lines[1:])  # 去掉首行 fence
+            else:
+                raw_content = raw_content[3:]  # 单行 fence 直接去掉前缀
             if raw_content.endswith("```"):
                 raw_content = raw_content[:-3]
-        question_set = json.loads(raw_content)
-    except json.JSONDecodeError:
+        question_set = json.loads(raw_content.strip())
+    except (json.JSONDecodeError, IndexError):
         # 解析失败时返回兜底结果
         question_set = {
             "interview_title": "面试题生成",

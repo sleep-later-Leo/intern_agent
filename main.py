@@ -1,5 +1,6 @@
 from fastapi import FastAPI, UploadFile, File, Form
-from core.agent_scheduler import agent_run
+from fastapi.responses import StreamingResponse
+from core.agent_scheduler import agent_run, agent_run_stream
 import io
 from PyPDF2 import PdfReader
 from docx import Document
@@ -40,6 +41,33 @@ async def chat_upload(file: UploadFile = File(...), query: str = Form(...)):
         file_name=file.filename
     )
     return res
+
+# ======================== 流式 SSE 接口 ========================
+
+@app.post("/chat/stream")
+async def chat_stream(query: str = Form(...)):
+    """流式对话 — SSE 实时推送 Token 和工具进度"""
+    return StreamingResponse(
+        agent_run_stream(user_query=query),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no"  # 禁用 nginx 缓冲
+        }
+    )
+
+@app.post("/chat_with_file/stream")
+async def chat_upload_stream(file: UploadFile = File(...), query: str = Form(...)):
+    """带文档上传的流式对话"""
+    text = extract_text(file)
+    return StreamingResponse(
+        agent_run_stream(user_query=query, file_text=text, file_name=file.filename),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no"
+        }
+    )
 
 if __name__ == "__main__":
     import uvicorn

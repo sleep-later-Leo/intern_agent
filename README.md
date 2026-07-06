@@ -1,6 +1,6 @@
 # AI 智能 RAG 知识库 + 简历招聘一体化 Agent 系统
 
-基于 **阿里云百炼 DashScope 大模型** + **DashVector 云端向量数据库** + **Function Calling 工具调度** 的双功能智能 Agent 系统。融合企业私有知识库 RAG 问答与简历智能招聘两大业务模块，通过大模型自主工具调用实现零前端全流程闭环。
+基于 **阿里云百炼 DashScope 大模型 + DashVector 云端向量数据库 + Function Calling 工具调度** 的双业务智能 Agent 系统。融合企业私有知识库 RAG 问答与简历智能招聘两大核心模块，采用 **前后端分离架构**（Vue3 + FastAPI），通过大模型自主工具调用实现全流程自动化闭环。
 
 ## 技术栈
 
@@ -9,42 +9,69 @@
 | 后端框架 | Python 3.10 / FastAPI / Uvicorn |
 | 大模型 | 阿里云百炼 DashScope（qwen-max，兼容 OpenAI SDK） |
 | 向量嵌入 | 阿里云百炼 text-embedding-v3（1024 维） |
-| 向量数据库 | 阿里云 DashVector（云端集群，Cosine 相似度） |
+| 向量数据库 | 阿里云 DashVector（云端集群，Cosine 余弦相似度） |
 | 工具调度 | Function Calling 自动路由，模型自主决策工具调用 |
+| 前端框架 | Vue 3 + Element Plus + Vue Router（独立 `web/` 目录） |
+| HTTP 通信 | Axios（请求封装/超时控制/异常拦截）+ Fetch SSE 流式 |
 | 文档解析 | PyPDF2（PDF）/ python-docx（DOCX）/ 原生 TXT |
 
-## 项目亮点
+## 项目核心亮点
 
-1. **Function Calling 自动调度**：大模型根据用户意图自主判断调用向量检索 / 简历解析 / 匹配打分等工具，无需人工指定执行路径
-2. **DashVector 多版本兼容适配**：自动适配 v1.x SDK API 差异（`get()` / `topk` / `output_fields` / `Doc` 对象），解决版本升级导致的兼容性报错
-3. **全异步 IO 架构**：全部 10 个工具函数均为 `async` 实现，配合 FastAPI 异步路由，适配多并发请求场景
-4. **文档自动分段算法**：500 字符固定窗口 + 80 字符重叠，保障语义完整性，避免上下文断裂
-5. **Swagger 可视化接口**：FastAPI 自带 `/docs` 页面，零前端即可完成文档上传、RAG 问答、简历处理全流程测试
-6. **环境密钥隔离**：`.env` 文件统一管理 API Key，配置与代码解耦，安全性高
+1. **Function Calling 自动调度**：大模型根据用户意图自主判断调用向量检索 / 简历解析 / 匹配打分 / 优化 / 面试题等工具，无需人工指定执行路径
+2. **完整前后端分离架构**：独立 Vue3 前端项目（`web/` 目录），分步式可视化交互界面，完整覆盖简历处理全业务流程，告别 Swagger 调试
+3. **SSE 流式实时推送**：大模型回答逐 token 推送前端实时展示，工具执行进度可视化，解决长耗时任务超时问题
+4. **DashVector 多版本兼容适配**：自动适配 v1.x SDK API 差异（`get()` / `topk` / `output_fields` / `Doc` 对象），解决版本升级兼容性报错
+5. **全异步 IO 架构**：全部 10 个工具函数均为 `async` 实现，配合 FastAPI 异步路由 + SSE StreamingResponse，适配多并发场景
+6. **文档自动分段算法**：500 字符固定窗口 + 80 字符重叠，保障语义完整性，避免上下文断裂
+7. **前端异常全覆盖**：统一封装 Axios 请求，全局捕获 500 错误、超时、文件解析失败并弹窗友好提示；AbortController 管理流式连接生命周期
+8. **环境密钥隔离**：`.env` 文件统一管理 API Key，配置与代码解耦，安全性高
 
 ## 目录结构
 
 ```
 ai-intern-agent/
+├── web/                          # Vue3 前端完整代码（前后端分离架构）
+│   ├── package.json              # Vue3 + Element Plus + Vite 依赖
+│   ├── package-lock.json
+│   ├── vite.config.js            # Vite 配置 + /api 代理到后端 8000
+│   ├── index.html
+│   └── src/
+│       ├── main.js               # Vue 入口，挂载 Element Plus + Router
+│       ├── App.vue               # 根组件，顶部导航栏（知识库 / 简历优化）
+│       ├── router/index.js       # 路由定义（懒加载）
+│       ├── api/index.js          # Axios + Fetch SSE 统一封装
+│       ├── components/
+│       │   └── FileUploader.vue  # 文件拖拽上传组件（PDF/DOCX/TXT）
+│       └── views/
+│           ├── KnowledgeQA.vue   # 知识库问答页（对话式交互）
+│           └── ResumeOptimize.vue# 简历优化页（五步分步流程）
+├── imgs/                         # 演示截图存放目录
+│   ├── upload_doc.png
+│   ├── chat_rag.png
+│   ├── resume_parse.png
+│   ├── frontend_upload.png
+│   ├── frontend_jd_input.png
+│   └── frontend_result.png
 ├── config/
-│   └── tools.yaml              # 大模型、向量库、工具定义统一配置
+│   └── tools.yaml                # 大模型/向量库/工具定义统一配置
 ├── core/
-│   ├── agent_scheduler.py      # Agent 调度核心，Function Calling 循环控制
-│   └── llm_client.py           # 百炼大模型对话 & Embedding 向量生成封装
+│   ├── agent_scheduler.py        # Agent 调度核心，Function Calling 循环控制
+│   └── llm_client.py             # 百炼大模型对话 & Embedding 向量生成封装
 ├── tools/
-│   ├── upload_tool.py          # 文档上传、切片、向量化入库
-│   ├── search_tool.py          # 向量语义检索（Top-K 相似文档召回）
-│   ├── stat_tool.py            # 知识库文档 / 向量块统计
-│   ├── delete_tool.py          # 按文件名删除向量库全部切片
-│   ├── export_tool.py          # 问答记录导出本地 Markdown 文件
-│   ├── resume_parse.py         # 简历 PDF 解析，结构化提取教育 / 技能 / 项目
-│   ├── jd_parse.py             # 招聘 JD 岗位需求结构化解析
-│   ├── match_tool.py           # 简历-JD 匹配打分 + 优势短板诊断
-│   ├── resume_optimize.py      # 简历措辞优化，STAR 法则量化项目成果
-│   └── interview_tool.py       # 岗位针对性面试题 + 参考答案生成
-├── main.py                     # FastAPI 服务入口，/chat 和 /chat_with_file 接口
-├── requirements.txt            # Python 依赖清单
-├── .env                        # 环境变量密钥（不入库）
+│   ├── upload_tool.py            # 文档上传、切片、向量化入库
+│   ├── search_tool.py            # 向量语义检索（Top-K 相似文档召回）
+│   ├── stat_tool.py              # 知识库文档/向量块统计
+│   ├── delete_tool.py            # 按文件名删除向量库全部切片
+│   ├── export_tool.py            # 问答记录导出本地 Markdown 文件
+│   ├── resume_parse.py           # 简历 PDF 解析，结构化提取教育/技能/项目
+│   ├── jd_parse.py               # 招聘 JD 岗位需求结构化解析
+│   ├── match_tool.py             # 简历-JD 匹配打分 + 优势短板诊断
+│   ├── resume_optimize.py        # 简历措辞优化，STAR 法则量化项目成果
+│   └── interview_tool.py         # 岗位针对性面试题 + 参考答案生成
+├── main.py                       # FastAPI 服务入口（含 CORS 跨域中间件）
+├── .env                          # 环境变量密钥（百炼/DashVector Key）
+├── .gitignore
+├── requirements.txt              # Python 后端依赖
 └── README.md
 ```
 
@@ -53,6 +80,7 @@ ai-intern-agent/
 ### 前置条件
 
 - Python 3.10+
+- Node.js 18+
 - 阿里云百炼 API Key（开通 qwen-max 和 text-embedding-v3 模型权限）
 - 阿里云 DashVector 集群实例
 
@@ -71,12 +99,12 @@ ai-intern-agent/
 ### 2. 配置环境变量
 
 ```bash
-# .env 文件
+# .env 文件（位于项目根目录）
 DASHSCOPE_KEY=sk-xxx        # 阿里云百炼 API Key
 DASHVECTOR_KEY=sk-xxx       # DashVector 向量库 API Key
 ```
 
-### 3. 安装依赖并启动
+### 3. 后端安装与启动
 
 ```shell
 # 创建虚拟环境
@@ -91,44 +119,62 @@ source venv/bin/activate
 # 安装依赖
 pip install -r requirements.txt
 
-# 启动服务
+# 启动后端服务
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 4. 访问接口文档
+后端服务运行在 `http://127.0.0.1:8000`，Swagger 接口文档通过 `http://127.0.0.1:8000/docs` 访问。
 
-浏览器打开 `http://127.0.0.1:8000/docs`，进入 Swagger 可视化接口页面。
+### 4. 前端安装与启动
 
-## 功能使用
+```shell
+# 进入前端目录
+cd web
+
+# 安装依赖
+npm install
+
+# 启动前端开发服务器
+npm run dev
+```
+
+前端页面运行在 `http://localhost:3000`，Vite 内置代理将 `/api` 请求转发到后端 8000 端口。
+
+### 5. 跨域说明
+
+`main.py` 内置 CORS 跨域中间件，允许前端 `localhost:3000` 跨域访问后端 `127.0.0.1:8000` 接口。无需额外配置。
+
+## 全流程功能演示
 
 ### 模块一：企业知识库 RAG 问答
+
+**功能概述**：上传企业文档（PDF/DOCX/TXT）→ 自动文本分块 → Embedding 向量化入库 → 语义检索问答 → 文档统计 / 删除 / 问答导出。
 
 #### 文档上传入库
 
 ```shell
-# POST /chat_with_file
-# 上传 PDF/DOCX/TXT 文档 + 自然语言指令
+# POST /chat_with_file — 上传文档 + 自然语言指令
 curl -X POST http://127.0.0.1:8000/chat_with_file \
   -F "file=@业务操作手册.pdf" \
   -F "query=请将这份文档存入知识库，后续我将基于此文档进行问答"
 ```
 
-**执行流程**：文档解析 → 文本分块（500字符/块，80字符重叠） → Embedding 向量化 → 批量写入 DashVector
+**执行流程**：文档解析 → 文本分块（500 字符/块，80 字符重叠） → Embedding 向量化 → 批量写入 DashVector
 
-> **【此处插入Swagger上传文档接口截图】**
-![上传docx文档接口](./imgs/upload.png)
-#### 知识库问答
+<img src="./imgs/upload.png" width="850" alt="Swagger文档上传接口">
+
+#### 知识库语义问答
 
 ```shell
-# POST /chat
+# POST /chat — 纯文本提问
 curl -X POST http://127.0.0.1:8000/chat \
   -F "query=公司的新员工入职流程是什么？"
 ```
 
 **执行流程**：问题向量化 → DashVector Top-5 语义检索 → 召回文档片段作为上下文 → 大模型生成回答
 
-> **【此处插入知识库问答返回截图】**
-![基于私有文档问答](./imgs/chat_rag.png)
+<img src="./imgs/chat_rag.png" width="850" alt="私有文档问答返回效果">
+
 #### 知识库管理
 
 | 操作 | 示例指令 |
@@ -139,56 +185,59 @@ curl -X POST http://127.0.0.1:8000/chat \
 
 ### 模块二：简历智能招聘 Agent
 
-#### 简历解析
+**功能概述**：前端分步式页面引导用户完成「上传简历 → 填写 JD → 匹配分析 → 简历优化 → 面试题生成」全流程，后端通过 Function Calling 自动调度各工具。
+
+#### 步骤 1：上传简历 PDF / （上传Word文档实例）
+
+前端拖拽/点击上传简历 PDF 文件，点击「解析简历」按钮，后端自动提取教育背景、技术栈、项目经历。
+
+<img src="./imgs/frontend0_upload.png" width="850" alt="前端简历上传页面">
+<img src="./imgs/frontend1_upload.png" width="850" alt="前端文档上传页面">
+<img src="./imgs/frontend2_upload.png" width="850" alt="前端文档上传页面">
+
+#### 步骤 2：填写岗位 JD
+
+在文本框中粘贴目标岗位 JD，支持自由格式输入。
+
+<img src="./imgs/frontend1_jd_input.png" width="850" alt="前端JD输入分步界面">
+<img src="./imgs/frontend2_jd_input.png" width="850" alt="前端JD输入分步界面">
+
+#### 步骤 3-5：匹配分析 / 简历优化 / 面试题生成
+
+分步操作按钮切换功能：人岗匹配打分 → 简历 STAR 法则优化 → 五大维度面试题生成（技术基础 / 项目深挖 / 系统设计 / 行为面试 / 短板验证），结果实时流式展示。
+
+<img src="./imgs/frontend1_result.png" width="850" alt="前端分析结果展示页面">
+<img src="./imgs/frontend2_result.png" width="850" alt="前端分析结果展示页面">
+
+#### 后端简历解析接口
 
 ```shell
-# 上传简历 PDF + 解析指令
+# POST /chat_with_file — 上传简历 PDF + 解析指令
 curl -X POST http://127.0.0.1:8000/chat_with_file \
   -F "file=@张三_前端开发.pdf" \
   -F "query=请解析这份简历，提取教育背景、技术栈、项目经历"
 ```
 
-> **【此处插入简历解析返回结果截图】**
-![简历解析返回结构化信息](./imgs/resume_parse.png)
-#### JD 匹配诊断
+<img src="./imgs/resume_parse.png" width="850" alt="后端简历结构化解析返回">
+
+#### 简历-JD 匹配诊断
 
 ```shell
-# POST /chat
+# POST /chat — 传入简历信息 + JD 进行匹配分析
 curl -X POST http://127.0.0.1:8000/chat \
-  -F "query=对比刚才解析的简历和以下JD：
-  【岗位】高级前端工程师
-  【要求】精通React/Vue，3年以上经验，有大型项目架构经验，
-  熟悉TypeScript和Node.js，有性能优化经验优先"
+  -F "query=对比简历和以下JD，计算匹配度，输出技能清单、优势短板、提升建议。
+  JD：【岗位】高级前端工程师 【要求】精通React/Vue，3年以上经验..."
 ```
 
-**输出**：匹配度总分、技能重合/缺失清单、经验匹配等级、优势短板分析、提升建议
+**输出**：匹配度总分 / 技能重合与缺失清单 / 经验匹配等级 / 优势短板分析 / 提升建议
 
-#### 简历优化
+#### 简历措辞优化
 
-```shell
-curl -X POST http://127.0.0.1:8000/chat \
-  -F "query=根据刚才的匹配诊断结果，帮我优化简历措辞"
-```
+基于匹配诊断结果，大模型使用 STAR 法则重写项目描述，对齐 JD 关键词提高 ATS 通过率。
 
-**输出**：STAR 法则重写项目描述、关键词 ATS 对齐、技术栈重新排序
+#### 岗位针对性面试题生成
 
-#### 面试题生成
-
-```shell
-curl -X POST http://127.0.0.1:8000/chat \
-  -F "query=根据这个岗位JD和我的简历，生成一份面试题"
-```
-
-**输出**：五大维度（技术基础 / 项目深挖 / 系统设计 / 行为面试 / 短板验证）面试题 + 参考答案 + 评分标准
-
-## 演示流程
-
-> 面试现场可操作演示，全程通过 Swagger 页面完成
-
-1. 启动服务，浏览器打开 `http://127.0.0.1:8000/docs`
-2. **知识库演示**：上传《业务操作手册.docx》→ 文档统计 → 提问业务问题 → 导出问答记录
-3. **简历处理演示**：上传简历 PDF → 粘贴目标岗位 JD → 查看匹配报告 → 简历优化 → 面试题生成
-4. 全程展示 Function Calling 自动调度日志，体现大模型自主决策能力
+生成五大维度面试题（技术基础 / 项目深挖 / 系统设计 / 行为面试 / 短板验证），附带参考答案和评分标准。
 
 ## 适用场景
 
@@ -202,13 +251,15 @@ curl -X POST http://127.0.0.1:8000/chat \
 
 ## 拓展优化方向
 
-- [ ] Vue 3 / React 前端页面，对接后端接口实现可视化交互
+- [ ] Vue 3 页面增加对话历史记录面板，支持多轮问答回溯
 - [ ] 全局异常捕获中间件，统一格式化错误响应
 - [ ] 支持批量多文件上传，并发处理入库
 - [ ] 问答日志持久化存储（JSON / 数据库），支持历史回溯
 - [ ] 向量库数据分页查询，支持大规模文档检索
 - [ ] 用户认证 & 多租户隔离，支持企业级部署
-- [ ] Docker 容器化部署，一键启动
+- [ ] Docker 容器化部署，前后端一键启动
+- [ ] 面试题结果支持导出 PDF / Markdown
+- [ ] 移动端响应式适配
 
 ## License
 
