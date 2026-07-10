@@ -25,6 +25,7 @@
 6. **文档自动分段算法**：500 字符固定窗口 + 80 字符重叠，保障语义完整性，避免上下文断裂
 7. **前端异常全覆盖**：统一封装 Axios 请求，全局捕获 500 错误、超时、文件解析失败并弹窗友好提示；AbortController 管理流式连接生命周期
 8. **环境密钥隔离**：`.env` 文件统一管理 API Key，配置与代码解耦，安全性高
+9. **Claude Code 单元测试技能**：内置 `/unit_test` 命令，一句话自动生成 pytest 测试 + 执行 + 输出报告
 
 ## 目录结构
 
@@ -45,6 +46,13 @@ ai-intern-agent/
 │       └── views/
 │           ├── KnowledgeQA.vue   # 知识库问答页（对话式交互）
 │           └── ResumeOptimize.vue# 简历优化页（五步分步流程）
+├── .claude/                      # Claude Code 配置
+│   └── skills/unit_test/
+│       └── SKILL.md              # /unit_test 技能定义
+├── tests/                        # 单元测试
+│   └── conftest.py               # 共享 mock 基础设施
+├── scripts/                      # 辅助脚本
+│   └── test_runner.py            # 测试执行与 JSON 报告生成器
 ├── imgs/                         # 演示截图存放目录
 │   ├── upload_doc.png
 │   ├── chat_rag.png
@@ -239,6 +247,77 @@ curl -X POST http://127.0.0.1:8000/chat \
 
 生成五大维度面试题（技术基础 / 项目深挖 / 系统设计 / 行为面试 / 短板验证），附带参考答案和评分标准。
 
+## Claude Code 单元测试技能 (`/unit_test`)
+
+项目内置了 Claude Code 自定义技能 `/unit_test`，可**一句话**为任意 Python 模块自动生成单元测试、执行测试并输出结构化报告。
+
+### 功能说明
+
+| 步骤 | 说明 |
+|------|------|
+| 1. 代码分析 | 自动读取目标 Python 文件，识别函数签名、类方法、异步函数、外部依赖 |
+| 2. 测试生成 | 使用 pytest 框架生成 `tests/test_<模块>.py`，覆盖正常路径、边界条件、异常处理 |
+| 3. 执行测试 | 自动安装 pytest / pytest-asyncio，在项目根目录执行测试 |
+| 4. 输出报告 | 结构化展示通过率、各测试明细、代码覆盖情况、优化建议 |
+
+### 使用方式
+
+在 Claude Code 对话框中输入：
+
+```bash
+/unit_test core/agent_scheduler.py    # 单个文件
+/unit_test tools/                      # 整个目录
+/unit_test                              # 不传参 = 当前 IDE 打开的文件
+```
+
+### 技能文件结构
+
+```
+.claude/skills/unit_test/
+└── SKILL.md              # 技能定义（YAML 元数据 + 5 步执行指令）
+
+tests/
+└── conftest.py           # 共享 mock 基础设施（阻止 OpenAI/DashVector 真实初始化）
+
+scripts/
+└── test_runner.py        # 测试执行与 JSON 报告生成器
+```
+
+### 测试基础设施
+
+项目预置了 `tests/conftest.py`，在 `sys.modules` 层面 mock 了以下外部依赖，确保测试不需要真实 API 即可运行：
+
+| Mock 模块 | 说明 |
+|-----------|------|
+| `core.llm_client` | 百炼大模型客户端（避免 API Key 校验） |
+| `dashvector` | DashVector 向量数据库（避免网络连接） |
+| `PyPDF2` / `docx` | 文档解析库（避免文件依赖） |
+| `fastapi` / `uvicorn` | Web 框架（避免启动服务器） |
+
+同时提供共享 fixtures：`mock_llm_chat`、`mock_embedding`、`sample_resume_text`、`sample_jd_text`。
+
+### 验证示例
+
+```bash
+# 对核心调度模块生成并运行测试
+/unit_test core/agent_scheduler.py
+
+# 输出示例：
+# ✅ 通过: 19 个  ❌ 失败: 0 个  📈 通过率: 100%
+```
+
+### 扩展
+
+如需在 CI/CD 中运行测试，可直接使用：
+
+```bash
+# 运行全部测试
+python -m pytest tests/ -v --tb=short
+
+# 或调用辅助脚本获取结构化 JSON 报告
+python scripts/test_runner.py tests/
+```
+
 ## 适用场景
 
 | 场景 | 说明 |
@@ -251,6 +330,7 @@ curl -X POST http://127.0.0.1:8000/chat \
 
 ## 拓展优化方向
 
+- [x] Claude Code `/unit_test` 单元测试技能（一键生成 + 执行 + 报告）
 - [ ] Vue 3 页面增加对话历史记录面板，支持多轮问答回溯
 - [ ] 全局异常捕获中间件，统一格式化错误响应
 - [ ] 支持批量多文件上传，并发处理入库
@@ -258,7 +338,6 @@ curl -X POST http://127.0.0.1:8000/chat \
 - [ ] 向量库数据分页查询，支持大规模文档检索
 - [ ] 用户认证 & 多租户隔离，支持企业级部署
 - [ ] Docker 容器化部署，前后端一键启动
-- [ ] 面试题结果支持导出 PDF / Markdown
 - [ ] 移动端响应式适配
 
 ## License
