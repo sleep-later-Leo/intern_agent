@@ -7,4 +7,5 @@ PyPDF2
 python-docx
 pydantic>=2.0
 dashvector
+chromadb>=1.0,<2.0
 python-dotenv

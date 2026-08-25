@@ -24,6 +24,9 @@ def _install_module_mocks():
         "core.llm_client": MagicMock(),
         # 阿里云 DashVector 向量数据库
         "dashvector": MagicMock(),
+        # 本地 Chroma 向量库（防御性 mock：懒 import 下现有测试不触发，
+        # 防止未来直测工具函数时未安装 chromadb 导致 ImportError）
+        "chromadb": MagicMock(),
         # 文件解析库
         "PyPDF2": MagicMock(),
         "docx": MagicMock(),

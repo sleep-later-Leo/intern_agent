@@ -9,7 +9,7 @@
 | 后端框架 | Python 3.10 / FastAPI / Uvicorn |
 | 大模型 | 阿里云百炼 DashScope（qwen-max，兼容 OpenAI SDK） |
 | 向量嵌入 | 阿里云百炼 text-embedding-v3（1024 维） |
-| 向量数据库 | 阿里云 DashVector（云端集群，Cosine 余弦相似度） |
+| 向量数据库 | 阿里云 DashVector（云端集群）/ ChromaDB（本地默认，`.env` 一键切换） |
 | 工具调度 | Function Calling 自动路由，模型自主决策工具调用 |
 | 前端框架 | Vue 3 + Element Plus + Vue Router（独立 `web/` 目录） |
 | HTTP 通信 | Axios（请求封装/超时控制/异常拦截）+ Fetch SSE 流式 |
@@ -90,9 +90,12 @@ ai-intern-agent/
 - Python 3.10+
 - Node.js 18+
 - 阿里云百炼 API Key（开通 qwen-max 和 text-embedding-v3 模型权限）
-- 阿里云 DashVector 集群实例
+- 本地 Chroma 模式（默认）无需 DashVector 集群实例，仅切回云端模式才需要
 
 ### 1. 创建 DashVector 集合
+
+> **说明**：默认 Chroma 本地模式无需此步骤，首次运行会自动在 `./data/vector_db` 创建集合。
+> 仅当 `.env` 中 `VECTOR_STORE_TYPE=dashvector`（切回云端）时才需执行以下建集合步骤。
 
 在 DashVector 控制台创建集合，参数如下：
 
@@ -108,9 +111,12 @@ ai-intern-agent/
 
 ```bash
 # .env 文件（位于项目根目录）
+VECTOR_STORE_TYPE=chroma    # 向量库类型：chroma（本地默认） / dashvector（云端）
 DASHSCOPE_KEY=sk-xxx        # 阿里云百炼 API Key
-DASHVECTOR_KEY=sk-xxx       # DashVector 向量库 API Key
+DASHVECTOR_KEY=sk-xxx       # DashVector 向量库 API Key（仅 dashvector 模式需要）
 ```
+
+**向量库切换说明**：默认 `chroma` 使用本地 ChromaDB 持久化（数据落盘 `./data/vector_db`，已加入 `.gitignore`，无需云端账号即可开发调试）；改为 `VECTOR_STORE_TYPE=dashvector` 即切回云端 DashVector（需配置 `DASHVECTOR_KEY` 并创建集合）。**修改后需重启后端进程才会生效**，两套向量数据互相独立。
 
 ### 3. 后端安装与启动
 
@@ -130,6 +136,8 @@ pip install -r requirements.txt
 # 启动后端服务
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
+
+> **注意**：Chroma 本地模式底层为 SQLite（单写者），`uvicorn` 禁止使用 `--workers>1`，只能单进程运行（`--reload` 可用）。
 
 后端服务运行在 `http://127.0.0.1:8000`，Swagger 接口文档通过 `http://127.0.0.1:8000/docs` 访问。
 
@@ -339,6 +347,7 @@ python scripts/test_runner.py tests/
 - [ ] 用户认证 & 多租户隔离，支持企业级部署
 - [ ] Docker 容器化部署，前后端一键启动
 - [ ] 移动端响应式适配
+- [ ] 引入 Qdrant/Milvus 等向量库，支持稠密向量+稀疏（BM25）混合检索提升召回
 
 ## License
 
